@@ -286,12 +286,12 @@ print(type(1),
 实例如下：
 ```
 print('kiss')
-eve('print(\'hello eve!\')')
+eve(' print(1234)')
 print('goddess')
-
+``
 # 执行结果如下：
 # kiss
-# hello eve!
+# 1234
 # goddess
 ```
 妳原本不叫`eve`，女神也早已不在~~
