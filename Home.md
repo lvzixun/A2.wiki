@@ -288,7 +288,7 @@ print(type(1),
 print('kiss')
 eve(' print(1234)')
 print('goddess')
-``
+```
 # 执行结果如下：
 # kiss
 # 1234
