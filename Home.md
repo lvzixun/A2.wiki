@@ -91,7 +91,7 @@ number16  = 0x123ABC
 map_key		::= number | name
 map_value	::= exp
 map_kv		::= map_key'='map_value
-map	   		::= '{'[map_kv{','map_kv}']'}'
+map	   	::= '{'[map_kv{','map_kv}']'}'
 ```
 
 实例如下：
@@ -206,10 +206,10 @@ print(1>2 | 3>5 | 'str'=='str' & a==false)
 文法如下：
 ```
 if_seg		::= trunk | block
-if			::=	'if' '(' exp ')' if_seg
+if		::= 'if' '(' exp ')' if_seg
 
 elseif_per	::= if | elseif
-elseif		::=	elseif_per 'elseif' '(' exp ')' if_seg
+elseif		::= elseif_per 'elseif' '(' exp ')' if_seg
 
 else 		::= elseif_per 'else' if_seg
 ```
@@ -232,7 +232,7 @@ else
 
 `for` 文法如下：
 ```
-for			::= 'for' '(' name '=' exp ',' number ')' block
+for		::= 'for' '(' name '=' exp ',' number ')' block
 ```
 实例：
 ```
