@@ -20,6 +20,10 @@ trunk  ::= expression | if | for | foreach | function
 这个`closure`对象中包含了编译之后的
 `ir chain`(中间指令序列)以及所需要的`upvalue`(升量)列表。 之后将这个`closure`对象添加到`vm`的函数调用链中，同时分配`stack frame `(栈帧)，遍历此`clousre`中的`ir chain`来执行逻辑。对于一段源码到执行，大致是以上这个流程。描述如下：
 ```
+[a2 env new]
+     |
+     |
+     |
 [IO读取源代码] --> [lex 进行词法分析生成token chain] --> [parse 以trunk为单位进行语法解析生成 AST]  --> [遍历AST编译生成IR] -
                                                            ^                                                        |
                                                            |________________________________________________________|
