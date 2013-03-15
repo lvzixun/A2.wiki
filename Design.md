@@ -167,7 +167,7 @@ func(1,2)
 ```
 for( ; !is_end; ){  // 是否到token chain的末尾
 		if(tt2tk(cur_token.tt)==tk_end){
-			parse_readtoken(parse_p);
+			parse_readtoken(typedef uint32  ir;parse_p);
 			continue;
 		}
 		size_t root = parse_segcontent(parse_p); // 解析当前trunk，生成AST，root为AST的根节点索引地址
@@ -194,6 +194,20 @@ struct a2_node{
 每个`node`的内存分配并不是通过独立的`malloc`进行离散的获得。而是像`lex`模块中的`token_p`一样，有一段连续的内存而分配的。就是在`struct a2_parse` 中的 `node_buf`。每当成功的解析一段`trunk`都将会把`node_buf`进行清空(仅仅是把`cap`清零)，以便下一个`trunk`继续重复使用内存。
 
 ## `IR`编译
+`IR`模块接受传送过来的`AST`，进行树遍历，之后将其编译成对应的`ir`指令(字节码)。模块为`a2_ir.c`和`a2_ir.h`这两个文件。
+IR模块编译的`ir`指令，极大的借鉴了`lua`的`opcode`的指令集。在A2中单条指令是一个32bits，定义为:`typedef uint32  ir;`，整个`ir`的设计
+在本质上与`lua`很像，32bits的指令，有如下构成：
+```
+| 6bits op 操作码 | 8bits A 目标寄存器号(无符号) | 9bits B 操作寄存器号(有符号) | 9bits C 操作寄存器号(有符号) |
+```
+其中`B`和`C`统一合成`BX`寄存器，来表示更大的数据。
+
+指令被分为两种模式: `ABC_MODE 0` 和 `ABX_MODE 1`，每种指令只会有一种模式存在(此处与`lua`不一样)，每条指令的对应何种的`mode`，是在`IR`模块被加载时初始化的，初始化的位置在`a2_ir.c`中的`_init_op_modle`函数，指令的模式一旦初始化之后，是不会被
+修改的，而且都是常量，这点其实可以通过`static`变量来存储。但是在`IR`中并没这么处理， 模式表是在`IR`模块中创建出来，并没有用静态变量，
+这样做的目的是为了保证线程安全，以及不同`state`之间的读取操作可能会遇到的潜在问题。
+
+`ir`指令的总类个数是38个，其中`NIL`指令为无效指令。实际使用过程中是用37个指令，这些指令的类型定义在，`a2_ir.h`的`enum ir_op`中。
+由于op操作码占用6bits，因此能够表示的上限是`2^6 = 64`个。
 
 
 
