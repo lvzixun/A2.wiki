@@ -44,14 +44,63 @@ trunk  ::= expression | if | for | foreach | function
 `a2_io`是对`file`和`string`的一个流抽象，主要用途在`lex`词法分析阶段便于查找、读取以及匹配相应的字符。
 
 ## `lex`词法分析
-词法分析阶段会从当前的`a2_io`流中逐个读取字符，进行解析成`token`串，模块为`a2_lex.c`和`a2_lex.h`。
-这个流程并非像`lua`那样是分布的。词法分析阶段将会把当前流中的数据全部取出，生成`token chain`。每个`token`的内存是由`a2_lex`模块中一段
-连续的内存分配的，这块内存是与`a2_lex`模块一个生命周期，在`a2_lex`模块被`new`时一起创建出来。 每生成一个`token`仅仅是向这个内存中取出
-一块`sizeof(token)`大小的内存，如果当前内存不够，将会`realloc`之后再分配。由于token的分配不牵涉到删除的问题，而且每次都是整块取出固定大小
+词法分析阶段会从当前的`a2_io`流中逐个读取字符，进行解析成`token`串，模块为`a2_lex.c`和`a2_lex.h`。结构如下：
+```
+struct a2_lex{
+	struct a2_env* env_p;
+	char* lex_map[LEX_MAP_DEEP];
+	byte  lex_str2hash[sizeof(_key)/sizeof(char*)];
+	size_t line;
+	char*  a2_s_num_bufs;
+	struct{
+		size_t cap;
+		size_t size;
+		struct a2_token* token_p;
+	}ts;
+};
+```
+
+在这里有个小的优化（如果算的上是的话），`lex_map`是用来存储关键词的`map`，关键字字符串是经过`hash`散列之后无碰撞存储的。之所以没有创建一个
+`map`对象来保存是因为：不想仅仅为几个关键字就开辟一段远超于关键字个数的`slot`。而且还无法控制关键字的`hash`散列是否存在冲突。
+
+词法分析阶段的流程并非像`lua`那样是分布的。词法分析阶段将会把当前流中的数据全部取出，生成`token chain`。每个`token`的结构如下：
+```
+struct a2_token{ 
+	uint32 tt;    // 类型和操作码
+	size_t line;  // 行号	
+	a2_value v;   // value 值 
+};
+```
+在`a2_token`结构中 `tt`是一个`uint32`的一个字段，其中包含了 这个token的`type`类型，以及`op`操作码。`tt`的高8`bits`存储的是`type`,
+后24`bits`存储的是op。 `tt`的生成，以及`type`,`op`的获取可以通过一下三个宏可以明显的看到:
+```
+#define tt2tk(tt)	((tt)>>24)
+#define tt2op(tt)	((tt)&0xffffff)
+#define kp2tt(k, p) (((k)<<24) | (p)) 
+```
+`type`标示了某个`token`的类型。
+
+`op`只有在`type`为`tk_op`时才会有值。标示当前是何种的操作。
+
+每个`token`的内存是由`a2_lex`模块中一段
+连续的内存`token_p`分配的。结构入下：
+```
+struct{
+		size_t cap;
+		size_t size;
+		struct a2_token* token_p;
+	}ts;
+```
+这块内存是与`a2_lex`模块一个生命周期，在`a2_lex`模块被`new`时一起创建出来。 每生成一个`token`仅仅是向这个内存中取出
+一块`sizeof(token)`大小的内存，如果当前内存不够，将会`realloc`两倍之后之后再分配。由于`token`的分配不牵涉到删除的问题，而且每次都是整块取出固定大小
 的内存，所以不存在内存碎片的问题。仅仅需要一个变量`cap`记录当前已经分配了多少，当解析阶段完成时，将会把`cap`的记录清零。下次的词法分析将会重复的使用
 这些内存。
 
 词法分析中一旦解析到一个标示符、关键字和字符串时，将会把解析到`string`加载到全局`string`表中。之所以会有全局`string`表，是为了避免同样一个`string` 被创建两次。在`token`对象中，仅仅是保留了这个`string`的指针，对于数字类型是直接写入到`token`中。
 
+当把`a2_io`流中的数据全部读取之后，同时生成了`token chain`，`lex`词法分析的过程就算是完成了。
+
+简而言之，`lex`的功能只做：将`a2_io`的流数据完全读取出来，之后生成`token chain`这一件事情。
 
 ## `parse`语法分析
+语法分析阶段会接受`lex`词法分析阶段给出来的`tokan chain`
