@@ -103,7 +103,20 @@ struct{
 
 ## `parse`语法分析
 语法分析阶段会接受`lex`词法分析阶段给出来的`tokan chain`，以`trunk`为单位进行解析生成`AST`, 之后将`AST`提交给`IR`模块进行编译。
-`parse`模块所在源代码`a2_parse.h`和`a2_parse.c`。
+`parse`模块所在源代码`a2_parse.h`和`a2_parse.c`。数据结构如下：
+```
+struct a2_parse{
+	struct a2_env* env_p;
+	struct a2_token* token_chain;
+	size_t len;
+	size_t t_idx;
+
+	// node buf
+	byte level;
+	size_t cap;
+	struct a2_node* node_buf;
+};
+```
 
 在`lex`阶段是对整个源码进行解析生成`token chain`，然而对于`parse`阶段并非是一次将`token chain`全部读取。而是以`trunk`为单位读取。
 `trunk`的定义在执行流程章节给出了其文法定义。简单点说就是，`parse`阶段就是一个遍历`token chain`的过程，每次的迭代读取
@@ -150,6 +163,37 @@ if(a>c){
 # trunk 5
 func(1,2)
 ```
+`parse`模块会先将`trunk1`生成`AST`，之后提交给`IR`模块编译生成对应的`ir`指令。`IR`执行完成之后，再继续解析`trunk2`，如此循环。流程如下代码：
+```
+for( ; !is_end; ){  // 是否到token chain的末尾
+		if(tt2tk(cur_token.tt)==tk_end){
+			parse_readtoken(parse_p);
+			continue;
+		}
+		size_t root = parse_segcontent(parse_p); // 解析当前trunk，生成AST，root为AST的根节点索引地址
+		// IR generation
+		#ifdef _DEBUG_
+		 printf("----parse----\n");
+		 dump_node(parse_p, root);
+		 printf("----end------\n");
+		 #endif 
+		a2_irexec(parse_p->env_p, root);    // 提交给IR模块编译生成ir指令
+		// clear node buf
+		clear_node(parse_p);				// 清空存储node的缓存
+	}
+```
+`AST`是一个多叉树结构，每个节点是由一个叫`a2_node`的对象构成，数据结构如下：
+```
+struct a2_node{
+	uint16_t type;  // node 的类型
+	struct a2_token* token;  // `lex`描述当前node所对应的token
+	size_t childs[4];		// 子节点索引地址
+	size_t next;			// 兄弟节点索引地址
+};
+```
+每个`node`的内存分配并不是通过独立的`malloc`进行离散的获得。而是像`lex`模块中的`token_p`一样，有一段连续的内存而分配的。就是在`struct a2_parse` 中的 `node_buf`。每当成功的解析一段`trunk`都将会把`node_buf`进行清空(仅仅是把`cap`清零)，以便下一个`trunk`继续重复使用内存。
+
+## `IR`编译
 
 
 
