@@ -93,8 +93,7 @@ struct{
 ```
 这块内存是与`a2_lex`模块一个生命周期，在`a2_lex`模块被`new`时一起创建出来。 每生成一个`token`仅仅是向这个内存中取出
 一块`sizeof(token)`大小的内存，如果当前内存不够，将会`realloc`两倍之后之后再分配。由于`token`的分配不牵涉到删除的问题，而且每次都是整块取出固定大小
-的内存，所以不存在内存碎片的问题。仅仅需要一个变量`cap`记录当前已经分配了多少，当解析阶段完成时，将会把`cap`的记录清零。下次的词法分析将会重复的使用
-这些内存。
+的内存，所以不存在内存碎片的问题。仅仅需要一个变量`cap`记录当前已经分配了多少，当解析阶段完成时，将会把`cap`的记录清零。下次的词法分析将会重复的使用这些内存。
 
 词法分析中一旦解析到一个标示符、关键字和字符串时，将会把解析到`string`加载到全局`string`表中。之所以会有全局`string`表，是为了避免同样一个`string` 被创建两次。在`token`对象中，仅仅是保留了这个`string`的指针，对于数字类型是直接写入到`token`中。
 
@@ -103,4 +102,56 @@ struct{
 简而言之，`lex`的功能只做：将`a2_io`的流数据完全读取出来，之后生成`token chain`这一件事情。
 
 ## `parse`语法分析
-语法分析阶段会接受`lex`词法分析阶段给出来的`tokan chain`
+语法分析阶段会接受`lex`词法分析阶段给出来的`tokan chain`，以`trunk`为单位进行解析生成`AST`, 之后将`AST`提交给`IR`模块进行编译。
+`parse`模块所在源代码`a2_parse.h`和`a2_parse.c`。
+
+在`lex`阶段是对整个源码进行解析生成`token chain`，然而对于`parse`阶段并非是一次将`token chain`全部读取。而是以`trunk`为单位读取。
+`trunk`的定义在执行流程章节给出了其文法定义。简单点说就是，`parse`阶段就是一个遍历`token chain`的过程，每次的迭代读取
+一个或者多个`token`，这些一个或者多个的`token`可能是描述了一个表达式、`if`、`for`、`foreach` `function`这样一个语句。
+假如有一下源码：
+```
+local a, func, c
+a, c = 123, 456
+
+func = function (a, b){
+	return a+b
+}
+
+if(a>c){
+	print('>')
+}else
+	print('<=')
+
+func(1,2)
+```
+按照`trunk`的文法定义，将会被切分为如下`trunk`:
+```
+# trunk 1
+local a, func, c
+```
+```
+# trunk 2
+a, c = 123, 456
+```
+```
+# trunk 3
+func = function (a, b){
+	return a+b
+}
+```
+```
+# trunk 4
+if(a>c){
+	print('>')
+}else
+	print('<=')
+```
+```
+# trunk 5
+func(1,2)
+```
+
+
+
+
+
