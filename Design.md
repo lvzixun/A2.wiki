@@ -222,6 +222,71 @@ A寄存器保存的永远是>=0 的值，标示的是经过`op`操作之后，�
 
 具体的编译流程，作者不再详细解释，尽管这块是作者实现时间比较长的地方，由于vm是基于寄存器的，不像`stack`的`vm`那样可以有求值栈来进行保存中间值，
 编译的过程中，经常要考虑到目标地址，以及中间变量的问题。 这块本身就是个繁琐的流程，如果阁下感兴趣的话，请查看源码吧。 ;-)
+推荐查看@云风的  lua源码赏析 的vm章节。
+
+`IR`解析完成之后最终返回的是一个`a2_xclosure`的对象。
+
+## `closure` 闭包
+其实这块应该放到`vm`之后作为存储对象来分类说明，但是由于`a2_xclousre`与`IR`模块牵涉比较多，所以就提前吧。 `a2_xclousre`并不是用来表示A2
+中闭包这个对象的。来描述闭包这个概念的是`a2_closure`。`a2_xclosure`中保存了对应闭包在编译阶段生成的`ir`字节码，以及一些对这个闭包的一些描述信息，比如这个闭包是否有参数， 参数有多少，函数要分配多大的栈帧，在当前函数下定义的函数，以及所引用其他闭包的`upvalue`升量。结构如下：
+```
+// the describe of closure
+struct a2_xclosure{
+	int refs;	// the count of reference 
+	int params; // the count of parameters
+	int regs;	// the count of register 
+
+	// // intermediate representation chain
+	ir* ir_chain; 
+	size_t* lines;
+	size_t len;
+	size_t size;
+
+	// include xclosures
+	struct {
+		struct a2_xclosure** xcls_chain;
+		int cap;
+		int size;
+	}xcls_stack;
+
+	// const varable stack
+	struct obj_stack c_stack;
+
+	// upvaluex chain
+	struct {
+		struct upvaluex_idx* upvaluex_chain;
+		int len;
+		int size;
+	}upvaluex;
+};
+```
+`a2_xclosure`的存在意义是为了生成对应的`a2_closure`对象，他们之间的关系是1对多的关系，`a2_xclosure`中有一个`refs`的属性，表示了，当前有
+多少个`a2_closure`进行引用。 本质上来说，`a2_xclosure`只是对一个`closure`的描述，你可以认为，`a2_xclosure`代表的是类，而`a2_closure`则是`a2_xclosure`的实例化，
+里面保存了数据， 然而这个数据需要通过`a2_xclosure`的描述才能找到。
+`a2_closure`是A2内部对函数类型变量的一个内部表示。
+`a2_closure`的数据结构如下，很简单：
+```
+struct a2_closure{
+	struct a2_xclosure* xcls_p;
+
+	// uped chain
+	int ud_size;
+	int ud_cap;
+	struct a2_upvalue** uped_chain;
+
+	// upvalue chain
+	int uv_size;
+	struct a2_upvalue uv_chain[1];
+};
+```
+`xcls_p`保存的是对应的`a2_xclousre`指针，`uped_chain`,保存的是当前引用此闭包中的变量做升量的闭包链。 uv_chain[1]这个数组存储的是
+当前闭包的`upvalue`值。
+
+所谓的`class`是在变量上绑定函数。所谓的`closure`是在函数上绑定变量(`upvalue`)。 从这个结构中可以很明了的看出来。 ;-)
+
+
+
+
 
 
 
