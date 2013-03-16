@@ -260,11 +260,11 @@ struct a2_xclosure{
 	}upvaluex;
 };
 ```
-`a2_xclosure`的存在意义是为了生成对应的`a2_closure`对象，他们之间的关系是1对多的关系，`a2_xclosure`中有一个`refs`的属性，表示了，当前有
+`a2_xclosure`的存在意义是为了生成对应的`a2_closure`对象，他们之间的关系是1对多的关系，`a2_xclosure`中有一个`refs`的属性，标示了当前有
 多少个`a2_closure`进行引用。 本质上来说，`a2_xclosure`只是对一个`closure`的描述，你可以认为，`a2_xclosure`代表的是类，而`a2_closure`则是`a2_xclosure`的实例化，
-里面保存了数据， 然而这个数据需要通过`a2_xclosure`的描述才能找到。
+里面保存了数据， 然而这个数据需要通过`a2_xclosure`的描述才能解析到。
 `a2_closure`是A2内部对函数类型变量的一个内部表示。
-`a2_closure`的数据结构如下，很简单：
+数据结构如下，很简单：
 ```
 struct a2_closure{
 	struct a2_xclosure* xcls_p;
@@ -284,10 +284,153 @@ struct a2_closure{
 
 所谓的`class`是在变量上绑定函数。所谓的`closure`是在函数上绑定变量(`upvalue`)。 从这个结构中可以很明了的看出来。 ;-)
 
+##`VM`虚拟机
+`VM`模块负责执行`a2_closure`，维护`callinfo chain`函数调用链，以及分配管理`stack frame`栈帧功能。模块所在文件`a2_vm.c`和`a2_vm.h`
+数据结构如下：
+```
+struct  a2_vm{
+	struct a2_env* env_p;
+	struct {
+		struct a2_obj* sf_p;
+		size_t cap;
+		size_t size;
+	}stack_frame;   // 栈帧
+	struct vm_callinfo* call_chain;  // 函数调用链
+};
+```
+有必要先说明下`struct vm_callinfo`，定义如下：
+```
+struct vm_callinfo{
+	struct a2_closure* cls;
+	struct {
+		size_t sf_idx;
+		size_t len;
+	}reg_stack;
 
+	int retbegin;
+	int retnumber;
+	size_t pc;
 
+	struct vm_callinfo* next; 
+	struct vm_callinfo* front;
+};
+```
+`call_chain`这个是一个链表， 是函数调用链。每当产生一个函数调用，都会向头部添加一个`struct vm_callinfo`这样的一个结构。`cls`字段描述的是
+当前正在调用的闭包对象，在`closure`章节中，阁下可以知道，其中包含了`ir`指令。 `reg_stack`这个是分配给当前函数调用的栈帧切片。在`VM`中，
+`stack frame`栈帧是一块连续的内存，如：`struct a2_vm`中的`stack_frame`，在`vm`被`new`出来时，会先对栈帧分配个默认大小，没当产生一个
+函数调用，都会根据传入的`a2_closure`对象中的`a2_xclosure`中记录的当前函数需要的最多栈变量个数，来向`stack_frame`中获取一个`slice`切片，
+如果`stack_frame`内存不够，将会`realloc`之后再分配。在`struct vm_callinfo`中的`reg_stack`就是描述了这个栈帧切片:
+```
+struct {
+		size_t sf_idx;   // 在stack_frame的起始索引
+		size_t len;		//  切片的长度
+	}reg_stack;
+```
+`retbegin`属性记录的是当前函数返回给上个函数后，返回值在上个函数的栈帧切片中开始地址，`retnumber`为返回的个数，便于执行`RETURN`指令时用。
 
+`size_t pc;` 程序计数器.
 
+`next, front`双向链表指针。
 
+`VM`的解析`ir`的函数为`static int a2_vm_run(struct a2_vm* vm_p);`这个函数只做一件事情，就是解析执行`call_chain`链表的顶端`a2_closure`。
+函数内部很简单:
+```
+// vm 
+static int a2_vm_run(struct a2_vm* vm_p){
+	int ret = 0;
+
+	for(;;){
+		switch(curr_op){
+			case LOAD:
+				_vm_load(vm_p);
+				break;
+			case LOADNIL:
+				_vm_loadnil(vm_p);
+				break;
+			case GETGLOBAL:
+				_vm_getglobal(vm_p);
+				break;
+			case SETGLOBAL:
+				_vm_setglobal(vm_p);
+				break;
+			.......
+			/*
+			*一路的 case.
+			*/
+			default:
+				assert(0);
+		}
+	}
+	return ret;
+}
+```
+对于指令非分派使用的是可移植性比较高的`swtich case`，尽管这样性能比较差劲，而且R酱曾经也说因为我只用gcc，可以很容易改成`dispatch`的方式，
+但是我却认为，这样增加了可移植性，而且`lua`也并没这么做，这么做的话，做性能测试的时候就不太好做比较。所以就没在指令分配上做这个优化了。
+对于目前来说，我对`A2`的性能还算满意，尽管测试用例比较片面(请看A2的首页君)。;-) 
+
+在`ir`章节所说的`A`寄存器中存储的目标地址，其实指的就是栈帧切片上的地址，对于地址的读写是通过`callinfo_sfi`这个宏来操作的。具体的指令解析操作
+就不在描述，流程很简单，感兴趣的可以查看下源代码`a2_vm.c`。
+
+## `object`数据对象
+阁下在A2脚本中使用的所有类型的变量，在解释器中都被抽象为`a2_object`,数据结构如下:
+```
+struct a2_obj{
+	int type;
+	a2_value value;
+};
+```
+`type`为对象类型，`a2_value`是个`union`结构。对于32位的机器，作者做过`NaN Trick`的优化（请参阅百科了解或者云风的`lua`源码赏析），
+`a2_value`的结构如下：
+```
+typedef union {
+		struct a2_gcobj* obj;
+		a2_number number;
+		a2_cfunction cfunction;
+		void* point;
+		uint32 uinteger; 
+		size_t addr;
+}a2_value;
+```
+对于`number`,注册的`c function`类型都记录在非`obj`字段中，`struct a2_gcobj* obj`字段保存了可回收的数据类型：`stirng`, `map`, `function`,
+`arraylist`。关于`a2_gcobj`会在`gc`章节解释。
+
+## `gc`垃圾回收
+这是作者实现起来最麻烦的模块之一，其实真正的代码量并不多，主要是在编写是要有清晰的思路。A2的`gc`实现比较简单，当gc工作时，是`stop world` 的概念，
+这个可能跟早期的`lua gc`实现很像(推测，作者并未考证过5.1之前的源码)。`lua`的`gc`早已改成了分步完成。实现分步的话，对程序的控制要求很高，而且`gc`
+这个设计并非作者的最初目的。所以就偷懒了-_-!，但是尽管降低了要求，可依然还花费了很多时间去实现。
+
+`gc`模块主要在`a2_gc.c`和`a2_gc.h`，还有一些是在`a2_vm.c`中。 数据结构如下:
+```
+struct a2_gc{
+	byte gc_flag;
+	size_t gc_threshold;
+	size_t gc_count;
+	struct a2_env* env_p;
+	struct a2_gcobj* chain;
+};
+```
+所有的可被回收的对象都被`chain`单向链表连接。A2的gc使用的标记回收，和引用计数(对于`a2_xclosue`这些对象来说)。这点可以在看`a2_gcobj`的
+数据结构中看得到：
+```
+struct a2_gcobj{
+	int type;
+	byte mark;
+	union{
+		char* str;
+		struct a2_closure* cls;
+		struct a2_array* array;
+		struct a2_map* map;
+		struct a2_obj* uv;
+		void* obj;
+	}value;
+	struct a2_gcobj* next;
+};
+```
+`mark`字段描述的是当前可回收对象描述的标记，标记分为三种: `white`,`black`和`blue`。每当创建一个可回收对象，都会首先被添加进`chain`链表的
+头部中，同时`mark`为`white`，标示的是这个对象是可被回收，对于全局变量来说将会标记为`blue`。当`gc`被触发之后，将会先遍历vm的`stack frame`栈帧，从底部开始直到栈顶，对于存在的`gcobj`标记为`black`，意思为，当前变量被引用，不可回收。标记完成之后，将会开始回收操作，
+遍历`struct a2_gc`中的`chain`开始清理`white`节点，遇到`black`会将其改变为`white`之后再运行，跳过`blue`节点。 对于全变量的`set`操作，
+将会把`blue`改为`white`,下次回收时将会处理。
+
+整个过程跟大部分的标记回收算法类似。
 
 
