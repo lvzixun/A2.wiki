@@ -308,5 +308,5 @@ print(kiss())
 alex-2 powered by zixun.
 
 :eve is not eve.
-:Ann, do not forget your dreams.
+:Ang, do not forget your dreams.
 ```
