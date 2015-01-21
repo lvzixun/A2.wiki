@@ -297,7 +297,7 @@ print('goddess')
 ```
 妳原本不叫`eve`，女神也早已不在~~
 
-### Ann, do not forget your dreams.
+### Ang, do not forget your dreams.
 当李安要抛弃当导演，而去要做程序员时，他的妻子在早晨将要上班车时对他说：安，不要忘记你的梦想。很喜欢这句话~~ 
 彩蛋函数`kiss()`.
 ```
